@@ -28,17 +28,23 @@ export default function OllamaStatusBanner({ status, onRefresh }) {
         </div>
 
         <div className="flex items-center gap-3">
-          {status.available_models.length > 0 && (
+          {status.available_models.filter((m) => !m.toLowerCase().includes('embed')).length > 0 && (
             <div className="flex items-center gap-2 bg-[#0a0f24] px-3 py-1.5 rounded-xl border border-indigo-500/30">
               <Cpu className="w-4 h-4 text-indigo-400" />
               <select
-                value={user?.preferred_model || 'qwen2.5:3b'}
+                value={
+                  user?.preferred_model && !user.preferred_model.toLowerCase().includes('embed')
+                    ? user.preferred_model
+                    : status.available_models.find((m) => !m.toLowerCase().includes('embed')) || 'qwen2.5:3b'
+                }
                 onChange={(e) => updateModel(e.target.value)}
                 className="bg-transparent text-xs text-slate-100 focus:outline-none"
               >
-                {status.available_models.map((m) => (
-                  <option key={m} value={m} className="bg-[#0b1023]">{m}</option>
-                ))}
+                {status.available_models
+                  .filter((m) => !m.toLowerCase().includes('embed'))
+                  .map((m) => (
+                    <option key={m} value={m} className="bg-[#0b1023]">{m}</option>
+                  ))}
               </select>
             </div>
           )}

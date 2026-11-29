@@ -14,11 +14,13 @@ export async function apiRequest(path, { method = 'GET', body = null, isFormData
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(
+    const msg =
       typeof data.detail === 'string'
         ? data.detail
-        : data.detail?.message || 'Request failed'
-    );
+        : Array.isArray(data.detail)
+          ? data.detail.map((d) => d.msg).join(', ')
+          : data.detail?.message || 'Request failed';
+    const err = new Error(msg);
     err.detail = data.detail;
     err.status = res.status;
     throw err;

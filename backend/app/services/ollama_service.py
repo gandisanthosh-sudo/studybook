@@ -108,6 +108,10 @@ async def ensure_model_ready(requested_model: str) -> str:
 
 
 async def ollama_chat(messages: list[dict[str, str]], model_name: str, temperature: float = 0.4) -> str:
+    if "embed" in model_name.lower():
+        status = await get_ollama_status()
+        chat_models = [m for m in status["available_models"] if "embed" not in m.lower()]
+        model_name = chat_models[0] if chat_models else settings.DEFAULT_CHAT_MODEL
     resolved = await ensure_model_ready(model_name)
     try:
         async with httpx.AsyncClient(timeout=120.0) as client:
