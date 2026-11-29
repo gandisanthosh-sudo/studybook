@@ -3,12 +3,23 @@ import { CheckCircle, Sparkles, XCircle } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
+const TOPIC_PRESETS = [
+  { topic: 'Python Lists & Loops', subject: 'Python' },
+  { topic: 'Machine Learning Basics', subject: 'AI & Data Science' },
+  { topic: 'Data Structures & Algorithms', subject: 'Computer Science' },
+  { topic: 'SQL Joins & Normalization', subject: 'Databases' },
+  { topic: 'Probability & Statistics', subject: 'Mathematics' },
+  { topic: 'Operating Systems', subject: 'Computer Science' },
+];
+
 export default function QuizPage() {
   const { user } = useAuth();
-  const [topic, setTopic] = useState('Python Data Structures');
-  const [subject, setSubject] = useState('Computer Science');
+  const [topic, setTopic] = useState('Python Lists & Loops');
+  const [subject, setSubject] = useState('Python');
   const [difficulty, setDifficulty] = useState('medium');
   const [numQ, setNumQ] = useState(5);
+  const [docs, setDocs] = useState([]);
+  const [docId, setDocId] = useState('');
   const [quiz, setQuiz] = useState(null);
   const [answers, setAnswers] = useState([]);
   const [result, setResult] = useState(null);
@@ -17,7 +28,10 @@ export default function QuizPage() {
   const [busy, setBusy] = useState(false);
 
   const loadHistory = () => apiRequest('/quiz/list').then(setHistory).catch(() => {});
-  useEffect(() => { loadHistory(); }, []);
+  useEffect(() => {
+    loadHistory();
+    apiRequest('/rag/documents').then(setDocs).catch(() => {});
+  }, []);
 
   const generate = async (e) => {
     e.preventDefault();
@@ -27,7 +41,14 @@ export default function QuizPage() {
     try {
       const q = await apiRequest('/quiz/generate', {
         method: 'POST',
-        body: { topic, subject, difficulty, num_questions: Number(numQ), model_name: user?.preferred_model },
+        body: {
+          topic: docId ? null : topic,
+          document_id: docId ? Number(docId) : null,
+          subject,
+          difficulty,
+          num_questions: Number(numQ),
+          model_name: user?.preferred_model,
+        },
       });
       setQuiz(q);
       setAnswers(new Array(q.questions.length).fill(0));
@@ -55,27 +76,61 @@ export default function QuizPage() {
 
   return (
     <div className="space-y-6">
-      <form onSubmit={generate} className="glass-card rounded-2xl p-6 grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
-        <div className="md:col-span-2">
-          <label className="block text-xs text-slate-400 mb-1">Topic</label>
-          <input value={topic} onChange={(e) => setTopic(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#090e22] border border-slate-700 text-sm" />
+      <div className="glass-card rounded-2xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400 mr-1">Quick Topics:</span>
+          {TOPIC_PRESETS.map((p) => (
+            <button
+              key={p.topic}
+              type="button"
+              onClick={() => { setDocId(''); setTopic(p.topic); setSubject(p.subject); }}
+              className={`px-3 py-1 rounded-full text-xs border transition ${
+                !docId && topic === p.topic
+                  ? 'bg-violet-600/30 border-violet-400 text-white'
+                  : 'bg-[#090e22] border-slate-800 text-slate-300 hover:border-violet-500/40'
+              }`}
+            >
+              {p.topic}
+            </button>
+          ))}
         </div>
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">Subject</label>
-          <input value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#090e22] border border-slate-700 text-sm" />
-        </div>
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">Difficulty</label>
-          <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#090e22] border border-slate-700 text-sm">
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="hard">Hard</option>
-          </select>
-        </div>
-        <button type="submit" disabled={busy} className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 text-sm font-semibold flex items-center justify-center gap-2">
-          <Sparkles className="w-4 h-4" /> {busy ? 'Generating...' : 'Generate Quiz'}
-        </button>
-      </form>
+
+        <form onSubmit={generate} className="grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+          <div className="md:col-span-2">
+            <label className="block text-xs text-slate-400 mb-1">Topic (or select PDF)</label>
+            <input
+              value={topic}
+              disabled={Boolean(docId)}
+              onChange={(e) => setTopic(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#090e22] border border-slate-700 text-sm disabled:opacity-50"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">From Uploaded PDF</label>
+            <select value={docId} onChange={(e) => setDocId(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#090e22] border border-slate-700 text-sm">
+              <option value="">None (Use Topic)</option>
+              {docs.map((d) => (
+                <option key={d.id} value={d.id}>{d.filename}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Subject</label>
+            <input value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#090e22] border border-slate-700 text-sm" />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Difficulty</label>
+            <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#090e22] border border-slate-700 text-sm">
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </div>
+          <button type="submit" disabled={busy} className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 text-sm font-semibold flex items-center justify-center gap-2">
+            <Sparkles className="w-4 h-4" /> {busy ? 'Generating...' : 'Generate Quiz'}
+          </button>
+        </form>
+      </div>
 
       {error && <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-300">{error}</div>}
 
@@ -95,6 +150,7 @@ export default function QuizPage() {
                       answers[qi] === oi ? 'bg-violet-600/30 border-violet-400 text-white' : 'border-slate-800 text-slate-300 hover:bg-white/5'
                     }`}
                   >
+                    <span className="font-semibold text-violet-300 mr-1.5">{String.fromCharCode(65 + oi)}.</span>
                     {opt}
                   </button>
                 ))}

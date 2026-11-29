@@ -52,8 +52,9 @@ async def generate_quiz(
     if source_context:
         prompt += f"Base questions strictly on this material:\n{source_context[:3500]}\n\n"
     prompt += (
-        "Return ONLY a valid JSON array with no markdown commentary. Each item must have:\n"
-        '{"prompt": "...", "options": ["A", "B", "C", "D"], "correct_index": 0, "explanation": "..."}'
+        "Return ONLY a valid JSON array with no markdown commentary. "
+        "Do NOT put choices (A)/(B)/(C)/(D) inside the 'prompt' string; put the full text of each choice inside 'options'.\n"
+        'Example item: {"prompt": "Which keyword defines a function in Python?", "options": ["def", "func", "lambda", "define"], "correct_index": 0, "explanation": "The def keyword defines a function in Python."}'
     )
 
     raw = await ollama_chat(
@@ -82,7 +83,14 @@ async def generate_quiz(
     db.refresh(quiz)
 
     for item in items[:num_questions]:
-        opts = item.get("options", [])
+        q_prompt = str(item.get("prompt", "Question")).strip()
+        opts = [str(o).strip() for o in item.get("options", [])]
+        # Fallback: if LLM embedded (A) ... (B) ... inside prompt and left options as ['A','B','C','D']
+        if len(opts) >= 2 and all(len(o) <= 3 for o in opts):
+            parts = re.split(r"\\?\([A-Da-d]\)\s*", q_prompt)
+            if len(parts) >= 5:
+                q_prompt = parts[0].strip()
+                opts = [p.strip() for p in parts[1:5]]
         if len(opts) < 2:
             continue
         c_idx = int(item.get("correct_index", 0))
@@ -90,8 +98,8 @@ async def generate_quiz(
             c_idx = 0
         db.add(Question(
             quiz_id=quiz.id,
-            prompt=str(item.get("prompt", "Question")),
-            options=[str(o) for o in opts],
+            prompt=q_prompt,
+            options=opts,
             correct_index=c_idx,
             explanation=str(item.get("explanation", "")),
         ))
